@@ -37,26 +37,41 @@ sticker con sonido, manda el sticker y el audio como nota de voz.
 ## Instalar en Termux
 
 1. Instala Termux desde [F-Droid](https://f-droid.org/packages/com.termux/).
-2. Copia `stickerbot.zip` a la carpeta Descargas del teléfono.
-3. En Termux:
+2. En Termux:
 
    ```bash
-   pkg update -y && pkg install -y unzip && termux-setup-storage
+   pkg update -y && pkg install -y git && git clone https://github.com/Jeii-AIT/BotStickers ~/stickerbot && cd ~/stickerbot && bash start.sh
    ```
 
-   Acepta el permiso de archivos y luego:
-
-   ```bash
-   cd ~ && unzip /sdcard/Download/stickerbot.zip -d stickerbot && cd stickerbot && bash start.sh
-   ```
-
-4. Elige cómo vincular: `1` con código o `2` con QR. Con código, escribe el
+3. Elige cómo vincular: `1` con código o `2` con QR. Con código, escribe el
    número del bot y pon el código en ese WhatsApp, en **Dispositivos
    vinculados > Vincular un dispositivo > Vincular con el número de teléfono**.
-5. Escribe tu número personal: será el dueño.
+4. Escribe tu número personal: será el dueño.
 
 Para volver a iniciarlo: `cd ~/stickerbot && bash start.sh`. No pide vincular
 otra vez. Para apagarlo: `Ctrl` + `C`.
+
+## Actualizar
+
+Con el bot apagado:
+
+```bash
+cd ~/stickerbot && bash actualizar.sh
+```
+
+Baja la última versión, reinstala las dependencias si cambiaron e inicia el
+bot. No toca la vinculación (`auth/`) ni tus ajustes (`config.json`).
+
+### Pasar del zip a GitHub
+
+Si instalaste el bot con el zip, haz esto una sola vez, con el bot apagado.
+Conserva la vinculación y los ajustes:
+
+```bash
+pkg install -y git && cd ~ && mv stickerbot stickerbot-zip && git clone https://github.com/Jeii-AIT/BotStickers stickerbot && cp -r stickerbot-zip/auth stickerbot-zip/config.json stickerbot/ ; mv stickerbot-zip/node_modules stickerbot/ ; cd stickerbot && bash start.sh
+```
+
+Cuando compruebes que funciona, borra la carpeta vieja: `rm -rf ~/stickerbot-zip`.
 
 ## Ajustes
 
