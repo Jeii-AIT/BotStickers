@@ -186,7 +186,11 @@ async function connect() {
   });
 
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
-    if (type !== 'notify') return; // lo que llegó con el bot apagado no se procesa
+    if (type !== 'notify') {
+      // Lo que llegó con el bot apagado no se procesa.
+      if (messages?.length) log(`${messages.length} mensaje(s) de cuando el bot estaba apagado: no se procesan. Mándalos otra vez.`);
+      return;
+    }
     for (const msg of messages || []) {
       try {
         await bot.handleMessage(msg);
