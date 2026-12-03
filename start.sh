@@ -22,6 +22,60 @@ else
   command -v ffmpeg >/dev/null || { echo "Falta ffmpeg."; exit 1; }
 fi
 
+# Revisa en GitHub si hay una versión nueva. STICKERBOT_UPDATE decide qué hacer:
+#   (vacío) pregunta   |   si = actualiza sin preguntar   |   no = no revisa
+check_update() {
+  [ "$STICKERBOT_UPDATE" = "no" ] && return
+  [ -d .git ] && command -v git >/dev/null || return
+
+  echo "Buscando actualizaciones..."
+  local fetch="git fetch -q origin"
+  command -v timeout >/dev/null && fetch="timeout 10 $fetch"
+  if ! $fetch 2>/dev/null; then
+    echo "No se pudo revisar (sin internet o GitHub no responde). Sigo con la versión actual."
+    return
+  fi
+
+  local behind
+  behind=$(git rev-list --count 'HEAD..@{u}' 2>/dev/null)
+  if [ "${behind:-0}" -eq 0 ]; then
+    echo "El bot está actualizado."
+    return
+  fi
+
+  echo ""
+  echo "Hay una versión nueva del bot ($behind cambios):"
+  git log --format='  - %s' -n 10 'HEAD..@{u}'
+
+  if [ "$STICKERBOT_UPDATE" != "si" ]; then
+    # Sin teclado (o si nadie contesta en 20 s) no se actualiza, para no dejar el bot esperando.
+    [ -t 0 ] || { echo "Para instalarla: bash actualizar.sh"; return; }
+    local answer=""
+    printf "¿Actualizar ahora? Escribe s o n (en 20 s sigue sin actualizar): "
+    read -r -t 20 answer || echo ""
+    case "$answer" in
+      s|S|si|Si|SI|sí|Sí|SÍ) ;;
+      *) echo "No se actualizó. Para hacerlo después: bash actualizar.sh"; return ;;
+    esac
+  fi
+
+  local before
+  before=$(git rev-parse HEAD)
+  if ! git pull --ff-only -q; then
+    echo "No se pudo actualizar. Si cambiaste archivos del bot a mano, deshaz esos cambios."
+    return
+  fi
+  # Si cambiaron las dependencias, se reinstalan con las versiones exactas.
+  if ! git diff --quiet "$before" HEAD -- package.json package-lock.json; then
+    echo "Instalando dependencias nuevas..."
+    npm ci --omit=dev --no-audit --no-fund || echo "No se pudieron instalar las dependencias. Revisa tu internet."
+  fi
+  echo "Bot actualizado."
+  # Este mismo archivo pudo cambiar: se vuelve a abrir ya actualizado.
+  STICKERBOT_UPDATE=no exec bash start.sh
+}
+check_update
+
 if [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 20 ]; then
   echo "Se necesita Node.js 20 o más nuevo."
   exit 1

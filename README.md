@@ -53,14 +53,21 @@ otra vez. Para apagarlo: `Ctrl` + `C`.
 
 ## Actualizar
 
-Con el bot apagado:
+Cada vez que inicias el bot con `bash start.sh`, revisa en GitHub si hay una
+versión nueva (tarda como mucho 10 segundos). Si la hay, muestra los cambios y
+pregunta si la instalas. Si no contestas en 20 segundos, o no hay internet,
+arranca con la versión que ya tienes.
+
+Para actualizar sin que pregunte, con el bot apagado:
 
 ```bash
 cd ~/stickerbot && bash actualizar.sh
 ```
 
-Baja la última versión, reinstala las dependencias si cambiaron e inicia el
-bot. No toca la vinculación (`auth/`) ni tus ajustes (`config.json`).
+Para iniciar sin revisar: `STICKERBOT_UPDATE=no bash start.sh`.
+
+Actualizar reinstala las dependencias si cambiaron y no toca la vinculación
+(`auth/`) ni tus ajustes (`config.json`).
 
 ### Pasar del zip a GitHub
 
