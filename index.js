@@ -180,6 +180,10 @@ async function connect() {
 
   if (debug) {
     // Lo que manda el servidor, antes de descifrarlo: dice si el mensaje llega al bot o no.
+    sock.ws.on('CB:ib,,offline_preview', (node) => {
+      const a = node.content?.[0]?.attrs || {};
+      log(`[debug] WhatsApp anuncia mensajes en cola: ${JSON.stringify(a)}`);
+    });
     sock.ws.on('CB:message', (node) => {
       const a = node.attrs || {};
       log(`[debug] llega mensaje del servidor: de=${a.from} tipo=${a.type}${a.offline ? ' (en cola)' : ' (en vivo)'}`);
