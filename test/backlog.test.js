@@ -50,7 +50,7 @@ const fast = { quietMs: 20, stallMs: 80, maxStalls: 2 };
   check('8409 atrasados: termina', w.state().done);
   check('8409 atrasados: pide 84 lotes más', server.requests() === 84, `pidió ${server.requests()}`);
   check('8409 atrasados: avisa que está al día', logs.some((l) => l.startsWith('Al día')));
-  check('8409 atrasados: muestra el avance', logs.some((l) => l.startsWith('Poniéndose al día')));
+  check('8409 atrasados: muestra el avance', logs.some((l) => l.startsWith('Descartando atrasados')));
   const before = server.requests();
   await wait(300);
   check('al día: no pide más lotes', server.requests() === before);
