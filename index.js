@@ -15,6 +15,7 @@ import pino from 'pino';
 import qrcode from 'qrcode-terminal';
 import * as baileys from '@whiskeysockets/baileys';
 import { createBot, digits } from './lib/bot.js';
+import { watchBacklog } from './lib/backlog.js';
 import { patchProto, selfTest } from './lib/soundSticker.js';
 
 const {
@@ -178,39 +179,11 @@ async function connect() {
     }, 3000);
   }
 
-  // WhatsApp entrega los mensajes atrasados de 100 en 100 y espera a que le pidan
-  // el siguiente lote. Baileys solo pide el primero, así que con más de 100 en cola
-  // nunca termina y los mensajes nuevos no llegan. Aquí se piden los lotes que faltan.
-  let backlogTotal = 0;
-  let backlogSeen = 0;
-  let backlogDone = false;
-  let backlogTimer = null;
-  let backlogLogged = 0;
-  const askNextBatch = () => {
-    if (backlogDone || sock !== currentSock || !sock.ws.isOpen) return;
-    if (backlogSeen - backlogLogged >= 1000) {
-      backlogLogged = backlogSeen;
-      log(`Poniéndose al día: ${backlogSeen} de ${backlogTotal} mensajes atrasados...`);
-    }
-    sock
-      .sendNode({ tag: 'ib', attrs: {}, content: [{ tag: 'offline_batch', attrs: { count: '100' } }] })
-      .catch((e) => log('No se pudo pedir el siguiente lote:', e.message));
-  };
-  const onBacklogNode = (node) => {
-    if (backlogDone || !backlogTotal || !node.attrs?.offline) return;
-    backlogSeen++;
-    clearTimeout(backlogTimer);
-    backlogTimer = setTimeout(askNextBatch, 1500); // el lote terminó de llegar
-  };
-  for (const tag of ['message', 'receipt', 'notification', 'call']) sock.ws.on(`CB:${tag}`, onBacklogNode);
-  sock.ws.on('CB:ib,,offline_preview', (node) => {
-    backlogTotal = Number(node.content?.[0]?.attrs?.count) || 0;
-    if (backlogTotal > 100) log(`WhatsApp tiene ${backlogTotal} mensajes atrasados. El bot responderá cuando termine de recibirlos.`);
-  });
-  sock.ws.on('CB:ib,,offline', () => {
-    backlogDone = true;
-    clearTimeout(backlogTimer);
-    log('Al día: el bot ya recibe mensajes nuevos.');
+  // Sin esto, con más de 100 mensajes atrasados el bot no recibe los nuevos.
+  watchBacklog(sock, {
+    log,
+    isCurrent: () => sock === currentSock,
+    onStuck: () => sock.end(new Error('la entrega de mensajes atrasados se detuvo')),
   });
 
   if (debug) {

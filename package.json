@@ -8,7 +8,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "test": "node test/selftest.js && node test/bot.test.js"
+    "test": "node test/selftest.js && node test/bot.test.js && node test/backlog.test.js"
   },
   "engines": {
     "node": ">=20"
