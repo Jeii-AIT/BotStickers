@@ -120,7 +120,9 @@ if (!soundSupported) {
   log('#s+a mandará el sticker y el audio por separado.');
 }
 
-const bot = createBot({ baileys, config, saveConfig, log, soundSupported });
+// STICKERBOT_DEBUG=1 anota cada mensaje que llega, para averiguar por qué no responde.
+const debug = process.env.STICKERBOT_DEBUG === '1';
+const bot = createBot({ baileys, config, saveConfig, log, soundSupported, debug });
 
 async function connect() {
   let { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
@@ -185,20 +187,7 @@ async function connect() {
     }
   });
 
-  sock.ev.on('messages.upsert', async ({ messages, type }) => {
-    if (type !== 'notify') {
-      // Lo que llegó con el bot apagado no se procesa.
-      if (messages?.length) log(`${messages.length} mensaje(s) de cuando el bot estaba apagado: no se procesan. Mándalos otra vez.`);
-      return;
-    }
-    for (const msg of messages || []) {
-      try {
-        await bot.handleMessage(msg);
-      } catch (e) {
-        log('Error procesando mensaje:', e.message);
-      }
-    }
-  });
+  sock.ev.on('messages.upsert', bot.handleUpsert);
 }
 
 process.on('unhandledRejection', (e) => log('Error no controlado:', e?.message || e));

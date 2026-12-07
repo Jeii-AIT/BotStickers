@@ -258,6 +258,23 @@ try {
     check('no deja archivos temporales', leftovers.length === 0, leftovers.join(', '));
   }
 
+  { // 12. Mensajes que estaban en cola (el bot apagado o reconectándose)
+    const t = setup();
+    const now = Math.floor(Date.now() / 1000);
+    const queued = (secondsAgo, ts = now - secondsAgo) => ({ ...message(OWNER_JID, photo('#s')), messageTimestamp: ts });
+    await t.bot.handleUpsert({ type: 'append', messages: [queued(3600)] });
+    check('mensaje en cola de hace una hora: no se procesa', t.stickers().length === 0);
+    const recent = queued(30);
+    await t.bot.handleUpsert({ type: 'append', messages: [recent] });
+    check('mensaje en cola de hace 30 s: sí se procesa', t.stickers().length === 1);
+    await t.bot.handleUpsert({ type: 'notify', messages: [recent] });
+    check('el mismo mensaje dos veces: solo se atiende una', t.stickers().length === 1);
+    await t.bot.handleUpsert({ type: 'append', messages: [queued(0, { low: now - 20, high: 0, toNumber() { return this.low; } })] });
+    check('hora en formato Long: se entiende', t.stickers().length === 2);
+    await t.bot.handleUpsert({ type: 'notify', messages: [message(OWNER_JID, photo('#s'))] });
+    check('mensaje en vivo: se procesa', t.stickers().length === 3);
+  }
+
   { // 11. Video largo
     const t = setup({ config: { maxSeconds: 2 } });
     await t.bot.handleMessage(message(OWNER_JID, video()));
