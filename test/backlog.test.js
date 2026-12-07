@@ -45,11 +45,13 @@ const fast = { quietMs: 20, stallMs: 80, maxStalls: 2 };
   const server = fakeServer(8409);
   const w = watchBacklog(server.sock, { log: (...a) => logs.push(a.join(' ')), ...fast });
   server.start();
+  check('8409 atrasados: mientras llegan, se descartan sin descifrar', w.skipping() === true);
   await wait(4000);
   check('8409 atrasados: se reciben todos', server.sent() === 8409, `recibidos ${server.sent()}`);
   check('8409 atrasados: termina', w.state().done);
+  check('8409 atrasados: al terminar deja de descartar', w.skipping() === false);
   check('8409 atrasados: pide 84 lotes más', server.requests() === 84, `pidió ${server.requests()}`);
-  check('8409 atrasados: avisa que está al día', logs.some((l) => l.startsWith('Al día')));
+  check('8409 atrasados: avisa que está al día', logs.some((l) => l.startsWith('Listo: 8409')));
   check('8409 atrasados: muestra el avance', logs.some((l) => l.startsWith('Descartando atrasados')));
   const before = server.requests();
   await wait(300);
@@ -59,9 +61,10 @@ const fast = { quietMs: 20, stallMs: 80, maxStalls: 2 };
 { // pocos atrasados: Baileys basta, no se pide nada ni se avisa
   const logs = [];
   const server = fakeServer(40);
-  watchBacklog(server.sock, { log: (...a) => logs.push(a.join(' ')), ...fast });
+  const small = watchBacklog(server.sock, { log: (...a) => logs.push(a.join(' ')), ...fast });
   server.start();
   await wait(300);
+  check('40 atrasados: no se descarta nada sin descifrar', small.skipping() === false);
   check('40 atrasados: no pide lotes de más', server.requests() === 0, `pidió ${server.requests()}`);
   check('40 atrasados: no escribe nada', logs.length === 0, logs.join(' | '));
 }
@@ -94,6 +97,18 @@ const fast = { quietMs: 20, stallMs: 80, maxStalls: 2 };
   server.sock.ws.emit('CB:ib,,offline_preview', { content: [{ attrs: { count: '500' } }] });
   await wait(1000);
   check('primer lote perdido: se vuelve a pedir y termina', server.sent() === 500, `recibidos ${server.sent()}`);
+}
+
+{ // llega un mensaje en vivo a media cola: se deja de descartar antes de que Baileys lo vea
+  const server = fakeServer(1000, { deadAfter: 200 });
+  const w = watchBacklog(server.sock, { log: () => {}, quietMs: 20, stallMs: 5000 });
+  let ignoredLive = null;
+  server.sock.ws.on('CB:message', (node) => { if (!node.attrs.offline) ignoredLive = w.skipping(); });
+  server.start();
+  await wait(300);
+  server.sock.ws.emit('CB:message', { attrs: { from: 'x' } });
+  check('mensaje en vivo a media cola: no se descarta', ignoredLive === false);
+  w.stop();
 }
 
 { // socket viejo o cerrado: no pide nada

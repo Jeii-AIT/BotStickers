@@ -153,8 +153,11 @@ async function connect() {
     ? pino({ level: 'warn' }, { write: (line) => log('[baileys]', describeLogLine(line)) })
     : silent;
   const { version } = await fetchLatestBaileysVersion();
+  let backlog = null;
   const sock = makeWASocket({
     version,
+    // Los mensajes atrasados de una cola grande se descartan sin descifrarlos.
+    shouldIgnoreJid: () => !!backlog?.skipping(),
     browser: Browsers.ubuntu('Chrome'),
     logger,
     auth: { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys, silent) },
@@ -180,7 +183,7 @@ async function connect() {
   }
 
   // Sin esto, con más de 100 mensajes atrasados el bot no recibe los nuevos.
-  watchBacklog(sock, {
+  backlog = watchBacklog(sock, {
     log,
     isCurrent: () => sock === currentSock,
     onStuck: () => sock.end(new Error('la entrega de mensajes atrasados se detuvo')),
