@@ -124,6 +124,17 @@ if (!soundSupported) {
 const debug = process.env.STICKERBOT_DEBUG === '1';
 const bot = createBot({ baileys, config, saveConfig, log, soundSupported, debug });
 
+/** Resume una línea del registro de Baileys (JSON) en un texto corto. */
+function describeLogLine(line) {
+  try {
+    const { msg, err, error, trace } = JSON.parse(line);
+    const detail = err?.message || error?.message || (typeof error === 'string' ? error : '') || trace || '';
+    return `${msg || ''}${detail ? ` — ${String(detail).split(/\r?\n/)[0]}` : ''}`.slice(0, 300);
+  } catch {
+    return String(line).trim().slice(0, 300);
+  }
+}
+
 async function connect() {
   let { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
 
@@ -136,11 +147,15 @@ async function connect() {
   }
 
   const silent = pino({ level: 'silent' });
+  // En modo debug se ven en pantalla los avisos y errores internos de Baileys.
+  const logger = debug
+    ? pino({ level: 'warn' }, { write: (line) => log('[baileys]', describeLogLine(line)) })
+    : silent;
   const { version } = await fetchLatestBaileysVersion();
   const sock = makeWASocket({
     version,
     browser: Browsers.ubuntu('Chrome'),
-    logger: silent,
+    logger,
     auth: { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys, silent) },
     markOnlineOnConnect: false,
     syncFullHistory: false,
@@ -163,7 +178,16 @@ async function connect() {
     }, 3000);
   }
 
-  sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
+  if (debug) {
+    // Lo que manda el servidor, antes de descifrarlo: dice si el mensaje llega al bot o no.
+    sock.ws.on('CB:message', (node) => {
+      const a = node.attrs || {};
+      log(`[debug] llega mensaje del servidor: de=${a.from} tipo=${a.type}${a.offline ? ' (en cola)' : ' (en vivo)'}`);
+    });
+  }
+
+  sock.ev.on('connection.update', ({ connection, lastDisconnect, qr, receivedPendingNotifications }) => {
+    if (debug && receivedPendingNotifications) log('[debug] WhatsApp terminó de entregar los mensajes en cola.');
     if (qr && !pairingNumber) {
       console.log('\nEscanea este QR desde el WhatsApp del bot (Dispositivos vinculados):');
       qrcode.generate(qr, { small: true });
