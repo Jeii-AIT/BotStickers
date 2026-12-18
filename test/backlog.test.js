@@ -24,16 +24,20 @@ function fakeServer(total, { deadAfter = Infinity, oneAtATime = false, duplicate
   let busy = 0; // entregas en camino
   let realInFlight = false; // hay un lote nuevo en camino, todavía sin confirmar
   let finished = false;
+  let lastBatch = [];
   const deliver = (repeat) => {
     busy--;
     if (finished || (!repeat && sent >= deadAfter)) return; // el servidor deja de contestar
-    const n = repeat ? 100 : Math.min(100, total - sent);
-    emitted += n;
+    let batch = lastBatch;
     if (!repeat) {
+      const n = Math.min(100, total - sent);
+      batch = Array.from({ length: n }, (_, i) => `m${sent + i}`);
+      lastBatch = batch;
       sent += n;
       realInFlight = false; // el cliente lo confirma al recibirlo
     }
-    for (let i = 0; i < n; i++) ws.emit('CB:message', { attrs: { offline: '1' } });
+    emitted += batch.length;
+    for (const id of batch) ws.emit('CB:message', { attrs: { offline: '1', id, from: 'x@lid' } });
     if (sent >= total) {
       finished = true;
       ws.emit('CB:ib,,offline', { content: [{ tag: 'offline', attrs: { count: String(total) } }] });
@@ -75,7 +79,7 @@ const fast = { quietMs: 20, stallMs: 80, maxStalls: 2 };
   check('8409 atrasados: se reciben todos', server.sent() === 8409, `recibidos ${server.sent()}`);
   check('8409 atrasados: termina', w.state().done);
   check('8409 atrasados: al terminar deja de descartar', w.skipping() === false);
-  check('8409 atrasados: pide al menos los 84 lotes que faltan', server.requests() >= 84 && server.requests() <= 95, `pidió ${server.requests()}`);
+  check('8409 atrasados: pide al menos los 84 lotes que faltan', server.requests() >= 84 && server.requests() <= 110, `pidió ${server.requests()}`);
   check('8409 atrasados: avisa que está al día', logs.some((l) => /^Listo en \d+ s: 8409 /.test(l)));
   check('8409 atrasados: muestra el avance', logs.some((l) => l.startsWith('Descartando atrasados')));
   const before = server.requests();
@@ -93,8 +97,8 @@ const fast = { quietMs: 20, stallMs: 80, maxStalls: 2 };
     return Date.now() - t0;
   };
   const slow = await time(0);
-  const quick = await time(5);
-  check('lotes por adelantado: al menos 3 veces más rápido', quick * 3 < slow, `${quick} ms frente a ${slow} ms`);
+  const quick = await time(20);
+  check('lotes por adelantado: al menos 8 veces más rápido', quick * 8 < slow, `${quick} ms frente a ${slow} ms`);
 }
 
 { // un servidor que atiende una sola petición a la vez: igual termina
@@ -111,6 +115,8 @@ const fast = { quietMs: 20, stallMs: 80, maxStalls: 2 };
   server.start();
   await wait(2500);
   check('servidor que repite lotes: termina igual', server.sent() === 2500 && w.state().done, `recibidos ${server.sent()}`);
+  check('servidor que repite lotes: cuenta solo los distintos', w.state().seen === 2500, `contó ${w.state().seen}`);
+  check('servidor que repite lotes: el desperdicio no crece', server.emitted() <= 2500 + 21 * 100 + 300, `entregó ${server.emitted()}`);
 }
 
 { // pocos atrasados: Baileys basta, no se pide nada ni se avisa

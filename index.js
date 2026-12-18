@@ -136,6 +136,8 @@ function describeLogLine(line) {
   }
 }
 
+let cautiousBacklog = false;
+
 async function connect() {
   let { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
 
@@ -185,6 +187,7 @@ async function connect() {
   // Sin esto, con más de 100 mensajes atrasados el bot no recibe los nuevos.
   backlog = watchBacklog(sock, {
     log,
+    ahead: cautiousBacklog ? 0 : undefined,
     isCurrent: () => sock === currentSock,
     onStuck: () => sock.end(new Error('la entrega de mensajes atrasados se detuvo')),
   });
@@ -209,6 +212,8 @@ async function connect() {
       log(`Otras personas: privado ${config.private ? 'ON' : 'OFF'}, grupos ${config.groups ? 'ON' : 'OFF'}.`);
     }
     if (connection === 'close' && sock === currentSock) {
+      // Si la conexión se cae a media cola, la próxima vez se piden los lotes de uno en uno.
+      if (backlog?.skipping()) cautiousBacklog = true;
       const code = lastDisconnect?.error?.output?.statusCode;
       if (code === DisconnectReason.loggedOut) {
         fs.rmSync(AUTH_DIR, { recursive: true, force: true });
