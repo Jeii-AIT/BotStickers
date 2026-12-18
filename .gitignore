@@ -1,5 +1,6 @@
 node_modules/
 auth/
 config.json
+wa-version.json
 *.zip
 *.log

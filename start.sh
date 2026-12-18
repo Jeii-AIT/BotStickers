@@ -31,7 +31,7 @@ check_update() {
   echo "Buscando actualizaciones..."
   local fetch="git fetch -q origin"
   command -v timeout >/dev/null && fetch="timeout 10 $fetch"
-  if ! $fetch 2>/dev/null; then
+  if ! GIT_TERMINAL_PROMPT=0 $fetch 2>/dev/null </dev/null; then
     echo "No se pudo revisar (sin internet o GitHub no responde). Sigo con la versión actual."
     return
   fi
@@ -74,16 +74,44 @@ check_update() {
   # Este mismo archivo pudo cambiar: se vuelve a abrir ya actualizado.
   STICKERBOT_UPDATE=no exec bash start.sh
 }
-check_update
 
-if [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 20 ]; then
+# Lo mismo, pero sin detener el arranque: el bot enciende ya, la revisión corre
+# aparte y solo avisa si encuentra una versión nueva.
+notify_update() {
+  [ -d .git ] && command -v git >/dev/null || return
+  (
+    fetch="git fetch -q origin"
+    command -v timeout >/dev/null && fetch="timeout 20 $fetch"
+    GIT_TERMINAL_PROMPT=0 $fetch 2>/dev/null || exit 0
+    behind=$(git rev-list --count 'HEAD..@{u}' 2>/dev/null)
+    [ "${behind:-0}" -gt 0 ] || exit 0
+    echo ""
+    echo "Hay una versión nueva del bot ($behind cambios):"
+    git log --format='  - %s' -n 10 'HEAD..@{u}'
+    echo "Para instalarla: Ctrl+C y luego  bash actualizar.sh"
+    echo ""
+  ) </dev/null &
+}
+
+# Solo se espera a la revisión cuando se pidió actualizar o el bot aún no está vinculado.
+case "$STICKERBOT_UPDATE" in
+  no) ;;
+  si) check_update ;;
+  *) if [ -f auth/creds.json ]; then notify_update; else check_update; fi ;;
+esac
+
+NODE_MAJOR=$(node -v 2>/dev/null | sed 's/^v//; s/\..*//')
+if [ "${NODE_MAJOR:-0}" -lt 20 ]; then
   echo "Se necesita Node.js 20 o más nuevo."
   exit 1
 fi
 
-ENCODERS=$(ffmpeg -hide_banner -encoders 2>/dev/null)
-echo "$ENCODERS" | grep -q libwebp || echo "AVISO: ffmpeg no tiene libwebp; los stickers no van a funcionar."
-echo "$ENCODERS" | grep -q libopus || echo "AVISO: ffmpeg no tiene libopus; los stickers saldrán sin sonido."
+# La revisión de ffmpeg tampoco detiene el arranque.
+(
+  ENCODERS=$(ffmpeg -hide_banner -encoders 2>/dev/null)
+  echo "$ENCODERS" | grep -q libwebp || echo "AVISO: ffmpeg no tiene libwebp; los stickers no van a funcionar."
+  echo "$ENCODERS" | grep -q libopus || echo "AVISO: ffmpeg no tiene libopus; los stickers saldrán sin sonido."
+) </dev/null &
 
 if [ ! -d node_modules/@whiskeysockets/baileys ]; then
   echo "Instalando dependencias (tarda unos minutos la primera vez)..."

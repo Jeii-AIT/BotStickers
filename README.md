@@ -54,11 +54,10 @@ otra vez. Para apagarlo: `Ctrl` + `C`.
 ## Actualizar
 
 Cada vez que inicias el bot con `bash start.sh`, revisa en GitHub si hay una
-versión nueva (tarda como mucho 10 segundos). Si la hay, muestra los cambios y
-pregunta si la instalas. Si no contestas en 20 segundos, o no hay internet,
-arranca con la versión que ya tienes.
+versión nueva. La revisión no detiene el arranque: el bot enciende de inmediato
+y, si hay una versión nueva, aparece un aviso con los cambios.
 
-Para actualizar sin que pregunte, con el bot apagado:
+Para instalarla, con el bot apagado:
 
 ```bash
 cd ~/stickerbot && bash actualizar.sh

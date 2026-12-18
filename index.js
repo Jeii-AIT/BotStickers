@@ -16,6 +16,7 @@ import qrcode from 'qrcode-terminal';
 import * as baileys from '@whiskeysockets/baileys';
 import { createBot, digits } from './lib/bot.js';
 import { watchBacklog } from './lib/backlog.js';
+import { createVersionSource } from './lib/waVersion.js';
 import { patchProto, selfTest } from './lib/soundSticker.js';
 
 const {
@@ -31,6 +32,7 @@ const {
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const AUTH_DIR = path.join(ROOT, 'auth');
 const CONFIG_FILE = path.join(ROOT, 'config.json');
+const CODE_OUTDATED_VERSION = 405;
 const EXIT_LOGGED_OUT = 2;
 
 const DEFAULT_CONFIG = {
@@ -138,6 +140,11 @@ function describeLogLine(line) {
 
 let cautiousBacklog = false;
 
+const waVersion = createVersionSource({
+  file: path.join(ROOT, 'wa-version.json'),
+  fetchLatest: fetchLatestBaileysVersion,
+});
+
 async function connect() {
   let { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
 
@@ -154,10 +161,11 @@ async function connect() {
   const logger = debug
     ? pino({ level: 'warn' }, { write: (line) => log('[baileys]', describeLogLine(line)) })
     : silent;
-  const { version } = await fetchLatestBaileysVersion();
+  // La versión guardada se usa sin esperar a internet (ver lib/waVersion.js).
+  const version = await waVersion.get();
   let backlog = null;
   const sock = makeWASocket({
-    version,
+    ...(version ? { version } : {}),
     // Los mensajes atrasados de una cola grande se descartan sin descifrarlos.
     shouldIgnoreJid: () => !!backlog?.skipping(),
     browser: Browsers.ubuntu('Chrome'),
@@ -221,6 +229,7 @@ async function connect() {
         process.exit(EXIT_LOGGED_OUT);
       }
       if (code === DisconnectReason.restartRequired) reconnects = 0;
+      if (code === CODE_OUTDATED_VERSION) waVersion.forget();
       log(`Conexión cerrada (código ${code ?? 'desconocido'}).`);
       scheduleReconnect();
     }
